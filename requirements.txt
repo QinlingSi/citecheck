@@ -4,3 +4,4 @@ requests
 matplotlib
 jupyter
 pytest
+rank_bm25
