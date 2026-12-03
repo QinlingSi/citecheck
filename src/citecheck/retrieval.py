@@ -56,3 +56,27 @@ class LSARetriever:
         """Cosine similarity between the query and every document in the LSA space."""
         q = self.svd.transform(self.tfidf.transform([query]))
         return self.doc_vectors @ normalize(q)[0]
+
+class EmbeddingRetriever:
+    """Dense retrieval: rank documents by cosine similarity of sentence embeddings.
+
+    Any object with an ``encode(texts, normalize_embeddings=True)`` method can be
+    passed as ``model``, so tests can use a small fake model. Precomputed
+    ``doc_vectors`` (unit length, same order as ``texts``) skip encoding.
+    """
+
+    def __init__(self, texts: list[str], model=None, model_name: str = "all-MiniLM-L6-v2",
+                 doc_vectors: np.ndarray | None = None):
+        if model is None:
+            from sentence_transformers import SentenceTransformer
+            model = SentenceTransformer(model_name)
+        self.model = model
+        self.doc_vectors = self.encode(texts) if doc_vectors is None else doc_vectors
+
+    def encode(self, texts: list[str]) -> np.ndarray:
+        """Encode texts as unit-length vectors."""
+        return np.asarray(self.model.encode(texts, normalize_embeddings=True))
+
+    def scores(self, query: str) -> np.ndarray:
+        """Cosine similarity between the query and every document."""
+        return self.doc_vectors @ self.encode([query])[0]
