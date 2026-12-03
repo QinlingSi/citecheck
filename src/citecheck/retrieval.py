@@ -80,3 +80,27 @@ class EmbeddingRetriever:
     def scores(self, query: str) -> np.ndarray:
         """Cosine similarity between the query and every document."""
         return self.doc_vectors @ self.encode([query])[0]
+
+def rrf(score_lists: list[np.ndarray], n: int = 100, c: int = 60) -> np.ndarray:
+    """Reciprocal rank fusion of several score arrays over the same documents.
+
+    Each method's top n documents receive 1 / (c + rank); documents outside every
+    top n score 0.
+    """
+    fused = np.zeros(len(score_lists[0]))
+    for scores in score_lists:
+        for rank, idx in enumerate(top_k(scores, n), start=1):
+            fused[idx] += 1 / (c + rank)
+    return fused
+
+
+class RRFRetriever:
+    """Fuse the rankings of several retrievers with reciprocal rank fusion."""
+
+    def __init__(self, retrievers: list, n: int = 100, c: int = 60):
+        self.retrievers = retrievers
+        self.n = n
+        self.c = c
+
+    def scores(self, query: str) -> np.ndarray:
+        return rrf([r.scores(query) for r in self.retrievers], self.n, self.c)

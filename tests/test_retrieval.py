@@ -1,5 +1,5 @@
-from citecheck.retrieval import (BM25Retriever, EmbeddingRetriever, LSARetriever,
-                                 tokenize, tokenize_clean, top_k)
+from citecheck.retrieval import (BM25Retriever, EmbeddingRetriever, LSARetriever, RRFRetriever,
+                                 rrf, tokenize, tokenize_clean, top_k)
 
 def test_tokenize_lowercases_and_drops_punctuation():
     assert tokenize("Type 2 Diabetes,") == ["type", "2", "diabetes"]
@@ -80,3 +80,32 @@ def test_embedding_uses_precomputed_vectors():
     vectors = np.eye(3)
     retriever = EmbeddingRetriever(EMB_DOCS, model=FakeModel(), doc_vectors=vectors)
     assert retriever.doc_vectors is vectors
+
+SCORES_A = np.array([3.0, 2.0, 1.0])  # ranks: doc0, doc1, doc2
+SCORES_B = np.array([1.0, 3.0, 2.0])  # ranks: doc1, doc2, doc0
+
+
+def test_rrf_matches_formula():
+    fused = rrf([SCORES_A, SCORES_B])
+    assert np.isclose(fused[0], 1 / 61 + 1 / 63)
+
+
+def test_rrf_prefers_document_ranked_high_by_both():
+    assert top_k(rrf([SCORES_A, SCORES_B]), k=1)[0] == 1
+
+
+def test_rrf_ignores_documents_outside_top_n():
+    assert rrf([SCORES_A, SCORES_B], n=1)[2] == 0
+
+
+class FixedRetriever:
+    def __init__(self, scores):
+        self._scores = scores
+
+    def scores(self, query):
+        return self._scores
+
+
+def test_rrf_retriever_fuses_component_scores():
+    hybrid = RRFRetriever([FixedRetriever(SCORES_A), FixedRetriever(SCORES_B)])
+    assert np.allclose(hybrid.scores("any query"), rrf([SCORES_A, SCORES_B]))
